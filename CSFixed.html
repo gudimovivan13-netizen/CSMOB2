@@ -1,0 +1,1328 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Browser CS - Fixed Joystick</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: #111;
+            color: #fff;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            position: fixed;
+        }
+
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            background: #000;
+        }
+
+        #gameCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            z-index: 1;
+        }
+
+        /* HUD */
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        .hudElement {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid #333;
+            border-radius: 5px;
+            padding: 10px;
+        }
+
+        .healthBarContainer {
+            bottom: 120px;
+            left: 20px;
+            width: 200px;
+            height: 30px;
+            padding: 3px;
+        }
+
+        .armorBarContainer {
+            bottom: 180px;
+            left: 20px;
+            width: 200px;
+            height: 30px;
+            padding: 3px;
+        }
+
+        .healthBar, .armorBar {
+            height: 100%;
+            transition: width 0.3s ease;
+            border-radius: 3px;
+        }
+
+        .healthBar {
+            background: linear-gradient(90deg, #ff0000 0%, #ff4500 100%);
+        }
+
+        .armorBar {
+            background: linear-gradient(90deg, #1e90ff 0%, #00bfff 100%);
+        }
+
+        .ammoDisplay {
+            bottom: 20px;
+            right: 20px;
+            font-size: 2rem;
+            color: #ffd700;
+            text-shadow: 2px 2px 4px #000;
+            font-weight: bold;
+        }
+
+        .weaponDisplay {
+            bottom: 70px;
+            left: 20px;
+            font-size: 1.2rem;
+            color: white;
+        }
+
+        .scoreDisplay {
+            top: 20px;
+            left: 20px;
+            font-size: 1.5rem;
+            color: #ffd700;
+        }
+
+        .roundDisplay {
+            top: 20px;
+            right: 20px;
+            font-size: 1.5rem;
+            color: white;
+        }
+
+        .moneyDisplay {
+            top: 60px;
+            left: 20px;
+            font-size: 1.2rem;
+            color: #00ff00;
+        }
+
+        .crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 24px;
+            height: 24px;
+            pointer-events: none;
+            z-index: 60;
+        }
+
+        .crosshair::before, .crosshair::after {
+            content: '';
+            position: absolute;
+            background: #00ff00;
+        }
+
+        .crosshair::before {
+            width: 2px;
+            height: 14px;
+            top: 5px;
+            left: 11px;
+        }
+
+        .crosshair::after {
+            width: 14px;
+            height: 2px;
+            top: 11px;
+            left: 5px;
+        }
+
+        /* ИСПРАВЛЕННЫЙ ДЖОЙСТИК */
+        .joystick-container {
+            position: absolute;
+            bottom: 30px;
+            left: 30px;
+            width: 120px;
+            height: 120px;
+            z-index: 100;
+            pointer-events: auto;
+        }
+
+        .joystick-base {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.15);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+        }
+
+        .joystick-thumb {
+            position: absolute;
+            width: 60px;
+            height: 60px;
+            background: rgba(255, 215, 0, 0.8);
+            border: 2px solid rgba(255, 215, 0, 0.9);
+            border-radius: 50%;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            transition: transform 0.1s;
+            box-shadow: 0 0 15px rgba(255, 215, 0, 0.5);
+            z-index: 101;
+        }
+
+        /* Кнопки действий */
+        .action-buttons {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+            z-index: 100;
+            pointer-events: auto;
+        }
+
+        .action-button {
+            width: 70px;
+            height: 70px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 3px solid rgba(255, 255, 255, 0.4);
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 12px;
+            font-weight: bold;
+            text-align: center;
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.1s;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+        }
+
+        .action-button:active {
+            transform: scale(0.9);
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .shoot-btn {
+            background: rgba(255, 0, 0, 0.7);
+            border-color: rgba(255, 100, 100, 0.9);
+            grid-column: 2;
+            grid-row: 1;
+        }
+
+        .reload-btn {
+            background: rgba(0, 100, 255, 0.7);
+            border-color: rgba(100, 150, 255, 0.9);
+            grid-column: 1;
+            grid-row: 1;
+        }
+
+        .buy-btn {
+            background: rgba(0, 255, 0, 0.7);
+            border-color: rgba(100, 255, 100, 0.9);
+            grid-column: 1;
+            grid-row: 2;
+        }
+
+        .pause-btn {
+            background: rgba(255, 165, 0, 0.7);
+            border-color: rgba(255, 200, 100, 0.9);
+            grid-column: 2;
+            grid-row: 2;
+        }
+
+        .action-icon {
+            font-size: 20px;
+            margin-bottom: 3px;
+        }
+
+        /* Панель оружия */
+        .weapon-panel {
+            position: absolute;
+            bottom: 160px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 10px;
+            border-radius: 15px;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            z-index: 100;
+            pointer-events: auto;
+        }
+
+        .weapon-btn {
+            width: 55px;
+            height: 55px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .weapon-btn.active {
+            border-color: #ffd700;
+            background: rgba(255, 215, 0, 0.3);
+            transform: scale(1.1);
+        }
+
+        .weapon-icon {
+            font-size: 18px;
+            margin-bottom: 2px;
+        }
+
+        /* Кнопка бега */
+        .run-btn {
+            position: absolute;
+            bottom: 160px;
+            left: 160px;
+            width: 65px;
+            height: 65px;
+            background: rgba(0, 100, 0, 0.7);
+            border: 2px solid rgba(0, 255, 0, 0.3);
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 11px;
+            cursor: pointer;
+            z-index: 100;
+            pointer-events: auto;
+        }
+
+        .run-btn.active {
+            background: rgba(0, 200, 0, 0.9);
+            border-color: #00ff00;
+        }
+
+        /* Меню */
+        #mainMenu, #pauseMenu, #gameOverMenu {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+        }
+
+        #pauseMenu, #gameOverMenu {
+            display: none;
+        }
+
+        .menu-title {
+            font-size: 3rem;
+            color: #ffd700;
+            text-shadow: 0 0 10px #ff4500;
+            margin-bottom: 2rem;
+            text-align: center;
+        }
+
+        .menu-btn {
+            background: linear-gradient(180deg, #4a6fa5 0%, #2a3b5f 100%);
+            border: 2px solid #ffd700;
+            color: white;
+            padding: 15px 30px;
+            margin: 10px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            border-radius: 5px;
+            min-width: 250px;
+            text-align: center;
+            transition: all 0.2s;
+            font-weight: bold;
+        }
+
+        /* Медиа-запросы */
+        @media (max-width: 768px) {
+            .joystick-container {
+                bottom: 20px;
+                left: 20px;
+                width: 100px;
+                height: 100px;
+            }
+            
+            .joystick-thumb {
+                width: 50px;
+                height: 50px;
+            }
+            
+            .action-buttons {
+                bottom: 20px;
+                right: 20px;
+                gap: 15px;
+            }
+            
+            .action-button {
+                width: 65px;
+                height: 65px;
+                font-size: 11px;
+            }
+            
+            .weapon-panel {
+                bottom: 140px;
+                padding: 8px;
+                gap: 8px;
+            }
+            
+            .weapon-btn {
+                width: 50px;
+                height: 50px;
+                font-size: 9px;
+            }
+            
+            .run-btn {
+                bottom: 140px;
+                left: 140px;
+                width: 60px;
+                height: 60px;
+            }
+            
+            .healthBarContainer,
+            .armorBarContainer {
+                width: 150px;
+                bottom: 180px;
+            }
+            
+            .weaponDisplay {
+                bottom: 130px;
+            }
+        }
+
+        @media (max-height: 600px) {
+            .weapon-panel {
+                bottom: 120px;
+            }
+            
+            .run-btn {
+                bottom: 120px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas"></canvas>
+        
+        <!-- HUD -->
+        <div id="hud">
+            <div class="hudElement healthBarContainer">
+                <div id="healthBar" class="healthBar"></div>
+            </div>
+            <div class="hudElement armorBarContainer">
+                <div id="armorBar" class="armorBar"></div>
+            </div>
+            <div class="hudElement ammoDisplay" id="ammoDisplay">30/120</div>
+            <div class="hudElement weaponDisplay" id="weaponDisplay">AK-47</div>
+            <div class="hudElement scoreDisplay" id="scoreDisplay">Счет: 0</div>
+            <div class="hudElement roundDisplay" id="roundDisplay">Раунд 1</div>
+            <div class="hudElement moneyDisplay" id="moneyDisplay">$800</div>
+            <div class="crosshair"></div>
+        </div>
+        
+        <!-- Джойстик и кнопки -->
+        <div class="joystick-container">
+            <div class="joystick-base"></div>
+            <div class="joystick-thumb" id="joystickThumb"></div>
+        </div>
+        
+        <div class="weapon-panel">
+            <div class="weapon-btn active" data-weapon="0">
+                <div class="weapon-icon">🔪</div>
+                <div>Нож</div>
+            </div>
+            <div class="weapon-btn" data-weapon="1">
+                <div class="weapon-icon">🔫</div>
+                <div>Глок</div>
+            </div>
+            <div class="weapon-btn" data-weapon="2">
+                <div class="weapon-icon">🔫</div>
+                <div>АК-47</div>
+            </div>
+            <div class="weapon-btn" data-weapon="3">
+                <div class="weapon-icon">🔫</div>
+                <div>М4</div>
+            </div>
+            <div class="weapon-btn" data-weapon="4">
+                <div class="weapon-icon">🎯</div>
+                <div>AWP</div>
+            </div>
+        </div>
+        
+        <div class="run-btn" id="runButton">
+            <div class="action-icon">🏃</div>
+            <div>БЕГ</div>
+        </div>
+        
+        <div class="action-buttons">
+            <button class="action-button reload-btn" id="reloadButton">
+                <div class="action-icon">🔃</div>
+                <div>ПЕРЕЗАР</div>
+            </button>
+            <button class="action-button shoot-btn" id="shootButton">
+                <div class="action-icon">🔥</div>
+                <div>ОГОНЬ</div>
+            </button>
+            <button class="action-button buy-btn" id="buyButton">
+                <div class="action-icon">🛒</div>
+                <div>КУПИТЬ</div>
+            </button>
+            <button class="action-button pause-btn" id="pauseButton">
+                <div class="action-icon">⏸️</div>
+                <div>ПАУЗА</div>
+            </button>
+        </div>
+        
+        <!-- Меню -->
+        <div id="mainMenu">
+            <h1 class="menu-title">BROWSER CS</h1>
+            <button class="menu-btn" id="startButton">НОВАЯ ИГРА</button>
+            <button class="menu-btn" id="controlsButton">УПРАВЛЕНИЕ</button>
+            <button class="menu-btn" id="reloadPageButton">ПЕРЕЗАГРУЗИТЬ</button>
+        </div>
+        
+        <div id="pauseMenu">
+            <h1 class="menu-title">ПАУЗА</h1>
+            <button class="menu-btn" id="resumeButton">ПРОДОЛЖИТЬ</button>
+            <button class="menu-btn" id="buyMenuButton">КУПИТЬ ОРУЖИЕ</button>
+            <button class="menu-btn" id="quitButton">В МЕНЮ</button>
+        </div>
+        
+        <div id="gameOverMenu">
+            <h1 class="menu-title">ИГРА ОКОНЧЕНА</h1>
+            <div id="gameStats"></div>
+            <button class="menu-btn" id="restartButton">ЗАНОВО</button>
+            <button class="menu-btn" id="quitToMenuButton">В МЕНЮ</button>
+        </div>
+    </div>
+
+    <script>
+        'use strict';
+
+        class Game {
+            constructor() {
+                this.canvas = document.getElementById('gameCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                
+                this.gameState = 'menu';
+                this.keys = new Set();
+                this.mouse = { x: 0, y: 0, down: false };
+                this.lastTime = 0;
+                this.gameLoopId = null;
+                
+                // Джойстик
+                this.joystick = {
+                    x: 0,
+                    y: 0,
+                    active: false,
+                    touchId: null,
+                    baseX: 0,
+                    baseY: 0,
+                    thumb: document.getElementById('joystickThumb')
+                };
+                
+                // Мобильные кнопки
+                this.mobileControls = {
+                    shooting: false,
+                    running: false
+                };
+                
+                this.player = null;
+                this.enemies = [];
+                this.bullets = [];
+                this.walls = [];
+                
+                this.weapons = [
+                    { id: 0, name: 'Нож', type: 'melee', damage: 25, ammo: 1, maxAmmo: 1, color: '#696969' },
+                    { id: 1, name: 'Glock-18', type: 'pistol', damage: 20, ammo: 20, maxAmmo: 120, color: '#8B4513' },
+                    { id: 2, name: 'AK-47', type: 'rifle', damage: 36, ammo: 30, maxAmmo: 90, color: '#B22222' },
+                    { id: 3, name: 'M4A4', type: 'rifle', damage: 33, ammo: 30, maxAmmo: 90, color: '#708090' },
+                    { id: 4, name: 'AWP', type: 'sniper', damage: 115, ammo: 10, maxAmmo: 30, color: '#556B2F' }
+                ];
+                
+                this.currentWeapon = 0;
+                this.score = 0;
+                this.round = 1;
+                
+                this.isMobile = this.checkMobile();
+                
+                this.init();
+            }
+            
+            checkMobile() {
+                return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+            }
+            
+            init() {
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+                
+                // ПК управление
+                window.addEventListener('keydown', (e) => {
+                    this.keys.add(e.key.toLowerCase());
+                    if (e.key === 'Escape') this.togglePause();
+                });
+                
+                window.addEventListener('keyup', (e) => {
+                    this.keys.delete(e.key.toLowerCase());
+                });
+                
+                this.canvas.addEventListener('mousedown', (e) => {
+                    this.mouse.down = true;
+                    if (this.gameState === 'playing') this.shoot();
+                });
+                
+                this.canvas.addEventListener('mouseup', () => {
+                    this.mouse.down = false;
+                });
+                
+                this.canvas.addEventListener('mousemove', (e) => {
+                    const rect = this.canvas.getBoundingClientRect();
+                    this.mouse.x = e.clientX - rect.left;
+                    this.mouse.y = e.clientY - rect.top;
+                });
+                
+                // Инициализация джойстика
+                this.initJoystick();
+                
+                // Инициализация кнопок
+                this.initButtons();
+                
+                // Инициализация меню
+                this.initMenu();
+            }
+            
+            initJoystick() {
+                const container = document.querySelector('.joystick-container');
+                const thumb = this.joystick.thumb;
+                
+                // Получаем позицию джойстика
+                const updateJoystickPosition = () => {
+                    const rect = container.getBoundingClientRect();
+                    this.joystick.baseX = rect.left + rect.width / 2;
+                    this.joystick.baseY = rect.top + rect.height / 2;
+                };
+                
+                updateJoystickPosition();
+                window.addEventListener('resize', updateJoystickPosition);
+                
+                // Обработка касаний
+                container.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    if (this.joystick.active) return;
+                    
+                    const touch = e.touches[0];
+                    this.joystick.active = true;
+                    this.joystick.touchId = touch.identifier;
+                    
+                    // Обновляем позицию при начале касания
+                    updateJoystickPosition();
+                    
+                    const deltaX = touch.clientX - this.joystick.baseX;
+                    const deltaY = touch.clientY - this.joystick.baseY;
+                    this.updateJoystickPosition(deltaX, deltaY);
+                }, { passive: false });
+                
+                container.addEventListener('touchmove', (e) => {
+                    e.preventDefault();
+                    if (!this.joystick.active) return;
+                    
+                    // Находим нужное касание
+                    for (let touch of e.touches) {
+                        if (touch.identifier === this.joystick.touchId) {
+                            const deltaX = touch.clientX - this.joystick.baseX;
+                            const deltaY = touch.clientY - this.joystick.baseY;
+                            this.updateJoystickPosition(deltaX, deltaY);
+                            break;
+                        }
+                    }
+                }, { passive: false });
+                
+                container.addEventListener('touchend', (e) => {
+                    e.preventDefault();
+                    for (let touch of e.changedTouches) {
+                        if (touch.identifier === this.joystick.touchId) {
+                            this.joystick.active = false;
+                            this.joystick.touchId = null;
+                            this.joystick.x = 0;
+                            this.joystick.y = 0;
+                            thumb.style.transform = 'translate(-50%, -50%)';
+                            break;
+                        }
+                    }
+                }, { passive: false });
+                
+                container.addEventListener('touchcancel', (e) => {
+                    e.preventDefault();
+                    this.joystick.active = false;
+                    this.joystick.touchId = null;
+                    this.joystick.x = 0;
+                    this.joystick.y = 0;
+                    thumb.style.transform = 'translate(-50%, -50%)';
+                }, { passive: false });
+                
+                // Для тестирования на ПК
+                container.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    if (this.joystick.active) return;
+                    
+                    this.joystick.active = true;
+                    updateJoystickPosition();
+                    
+                    const deltaX = e.clientX - this.joystick.baseX;
+                    const deltaY = e.clientY - this.joystick.baseY;
+                    this.updateJoystickPosition(deltaX, deltaY);
+                    
+                    const handleMouseMove = (e) => {
+                        const deltaX = e.clientX - this.joystick.baseX;
+                        const deltaY = e.clientY - this.joystick.baseY;
+                        this.updateJoystickPosition(deltaX, deltaY);
+                    };
+                    
+                    const handleMouseUp = () => {
+                        this.joystick.active = false;
+                        this.joystick.x = 0;
+                        this.joystick.y = 0;
+                        thumb.style.transform = 'translate(-50%, -50%)';
+                        document.removeEventListener('mousemove', handleMouseMove);
+                        document.removeEventListener('mouseup', handleMouseUp);
+                    };
+                    
+                    document.addEventListener('mousemove', handleMouseMove);
+                    document.addEventListener('mouseup', handleMouseUp);
+                }, { passive: false });
+            }
+            
+            updateJoystickPosition(deltaX, deltaY) {
+                const maxRadius = 40; // Максимальное смещение
+                const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+                
+                if (distance > maxRadius) {
+                    deltaX = (deltaX / distance) * maxRadius;
+                    deltaY = (deltaY / distance) * maxRadius;
+                }
+                
+                // Обновляем позицию стика
+                this.joystick.thumb.style.transform = `translate(calc(-50% + ${deltaX}px), calc(-50% + ${deltaY}px))`;
+                
+                // Нормализуем значения от -1 до 1
+                this.joystick.x = deltaX / maxRadius;
+                this.joystick.y = deltaY / maxRadius;
+            }
+            
+            initButtons() {
+                // Кнопка стрельбы
+                const shootBtn = document.getElementById('shootButton');
+                shootBtn.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    this.mobileControls.shooting = true;
+                    if (this.gameState === 'playing') this.shoot();
+                }, { passive: false });
+                
+                shootBtn.addEventListener('touchend', (e) => {
+                    e.preventDefault();
+                    this.mobileControls.shooting = false;
+                }, { passive: false });
+                
+                shootBtn.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    this.mobileControls.shooting = true;
+                    if (this.gameState === 'playing') this.shoot();
+                });
+                
+                shootBtn.addEventListener('mouseup', (e) => {
+                    e.preventDefault();
+                    this.mobileControls.shooting = false;
+                });
+                
+                // Кнопка перезарядки
+                const reloadBtn = document.getElementById('reloadButton');
+                reloadBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    if (this.gameState === 'playing') this.reload();
+                });
+                
+                // Кнопка покупки
+                const buyBtn = document.getElementById('buyButton');
+                buyBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    if (this.gameState === 'playing') this.showBuyMenu();
+                });
+                
+                // Кнопка паузы
+                const pauseBtn = document.getElementById('pauseButton');
+                pauseBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    this.togglePause();
+                });
+                
+                // Кнопка бега
+                const runBtn = document.getElementById('runButton');
+                runBtn.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    this.mobileControls.running = true;
+                    runBtn.classList.add('active');
+                }, { passive: false });
+                
+                runBtn.addEventListener('touchend', (e) => {
+                    e.preventDefault();
+                    this.mobileControls.running = false;
+                    runBtn.classList.remove('active');
+                }, { passive: false });
+                
+                runBtn.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    this.mobileControls.running = true;
+                    runBtn.classList.add('active');
+                });
+                
+                runBtn.addEventListener('mouseup', (e) => {
+                    e.preventDefault();
+                    this.mobileControls.running = false;
+                    runBtn.classList.remove('active');
+                });
+                
+                // Кнопки оружия
+                document.querySelectorAll('.weapon-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        const weaponId = parseInt(btn.getAttribute('data-weapon'));
+                        this.switchWeapon(weaponId);
+                        
+                        // Обновляем активную кнопку
+                        document.querySelectorAll('.weapon-btn').forEach(b => b.classList.remove('active'));
+                        btn.classList.add('active');
+                    });
+                });
+            }
+            
+            initMenu() {
+                document.getElementById('startButton').addEventListener('click', () => this.startGame());
+                document.getElementById('resumeButton').addEventListener('click', () => this.resumeGame());
+                document.getElementById('buyMenuButton').addEventListener('click', () => this.showBuyMenu());
+                document.getElementById('quitButton').addEventListener('click', () => this.quitToMenu());
+                document.getElementById('restartButton').addEventListener('click', () => this.restartGame());
+                document.getElementById('quitToMenuButton').addEventListener('click', () => this.quitToMenu());
+                document.getElementById('reloadPageButton').addEventListener('click', () => location.reload());
+                document.getElementById('controlsButton').addEventListener('click', () => alert('Управление: джойстик слева для движения, кнопки справа для действий'));
+            }
+            
+            resize() {
+                this.canvas.width = window.innerWidth;
+                this.canvas.height = window.innerHeight;
+            }
+            
+            startGame() {
+                this.gameState = 'playing';
+                document.getElementById('mainMenu').style.display = 'none';
+                
+                // Сброс игры
+                this.player = {
+                    x: this.canvas.width / 2,
+                    y: this.canvas.height / 2,
+                    health: 100,
+                    armor: 100,
+                    money: 800,
+                    kills: 0,
+                    deaths: 0,
+                    ammo: this.weapons[0].ammo,
+                    maxAmmo: this.weapons[0].maxAmmo,
+                    reloading: false,
+                    speed: 5
+                };
+                
+                this.currentWeapon = 0;
+                this.score = 0;
+                this.round = 1;
+                this.enemies = [];
+                this.bullets = [];
+                
+                // Генерация карты
+                this.generateMap();
+                
+                // Спавн врагов
+                this.spawnEnemies(3);
+                
+                // Запуск игрового цикла
+                this.lastTime = performance.now();
+                this.gameLoopId = requestAnimationFrame((t) => this.gameLoop(t));
+                
+                this.updateHUD();
+            }
+            
+            generateMap() {
+                this.walls = [];
+                const padding = 50;
+                const width = this.canvas.width;
+                const height = this.canvas.height;
+                
+                // Границы
+                for (let x = padding; x < width - padding; x += 50) {
+                    this.walls.push({ x: x, y: padding, width: 40, height: 10 });
+                    this.walls.push({ x: x, y: height - padding - 10, width: 40, height: 10 });
+                }
+                
+                for (let y = padding; y < height - padding; y += 50) {
+                    this.walls.push({ x: padding, y: y, width: 10, height: 40 });
+                    this.walls.push({ x: width - padding - 10, y: y, width: 10, height: 40 });
+                }
+                
+                // Случайные стены
+                for (let i = 0; i < 8; i++) {
+                    this.walls.push({
+                        x: 100 + Math.random() * (width - 200),
+                        y: 100 + Math.random() * (height - 200),
+                        width: 30 + Math.random() * 40,
+                        height: 30 + Math.random() * 40
+                    });
+                }
+            }
+            
+            spawnEnemies(count) {
+                for (let i = 0; i < count; i++) {
+                    this.enemies.push({
+                        x: 100 + Math.random() * (this.canvas.width - 200),
+                        y: 100 + Math.random() * (this.canvas.height - 200),
+                        health: 100,
+                        type: Math.random() < 0.3 ? 'shotgun' : 'rifle'
+                    });
+                }
+            }
+            
+            update() {
+                if (!this.player) return;
+                
+                // Движение
+                let dx = 0, dy = 0;
+                
+                if (this.isMobile && this.joystick.active) {
+                    // Используем джойстик
+                    dx = this.joystick.x;
+                    dy = this.joystick.y;
+                } else {
+                    // Используем клавиатуру
+                    if (this.keys.has('w') || this.keys.has('arrowup')) dy -= 1;
+                    if (this.keys.has('s') || this.keys.has('arrowdown')) dy += 1;
+                    if (this.keys.has('a') || this.keys.has('arrowleft')) dx -= 1;
+                    if (this.keys.has('d') || this.keys.has('arrowright')) dx += 1;
+                }
+                
+                // Нормализация
+                if (dx !== 0 && dy !== 0) {
+                    dx *= 0.707;
+                    dy *= 0.707;
+                }
+                
+                // Скорость
+                const running = this.mobileControls.running || this.keys.has('shift');
+                const speed = running ? this.player.speed * 1.5 : this.player.speed;
+                
+                // Новые координаты
+                const newX = this.player.x + dx * speed;
+                const newY = this.player.y + dy * speed;
+                
+                // Проверка коллизий
+                if (!this.checkCollision(newX, this.player.y, 15)) {
+                    this.player.x = newX;
+                }
+                if (!this.checkCollision(this.player.x, newY, 15)) {
+                    this.player.y = newY;
+                }
+                
+                // Границы
+                this.player.x = Math.max(20, Math.min(this.canvas.width - 20, this.player.x));
+                this.player.y = Math.max(20, Math.min(this.canvas.height - 20, this.player.y));
+                
+                // Автострельба на мобильных
+                if (this.isMobile && this.mobileControls.shooting && this.gameState === 'playing') {
+                    this.shoot();
+                }
+                
+                // Обновление пуль
+                for (let i = this.bullets.length - 1; i >= 0; i--) {
+                    const bullet = this.bullets[i];
+                    
+                    bullet.x += bullet.vx;
+                    bullet.y += bullet.vy;
+                    
+                    // Удаление за границами
+                    if (bullet.x < -50 || bullet.x > this.canvas.width + 50 ||
+                        bullet.y < -50 || bullet.y > this.canvas.height + 50) {
+                        this.bullets.splice(i, 1);
+                        continue;
+                    }
+                    
+                    // Коллизии со стенами
+                    let hitWall = false;
+                    for (const wall of this.walls) {
+                        if (bullet.x > wall.x && bullet.x < wall.x + wall.width &&
+                            bullet.y > wall.y && bullet.y < wall.y + wall.height) {
+                            hitWall = true;
+                            break;
+                        }
+                    }
+                    
+                    if (hitWall) {
+                        this.bullets.splice(i, 1);
+                        continue;
+                    }
+                    
+                    // Попадания во врагов
+                    if (bullet.owner === 'player') {
+                        for (let j = this.enemies.length - 1; j >= 0; j--) {
+                            const enemy = this.enemies[j];
+                            const dist = Math.sqrt(
+                                Math.pow(bullet.x - enemy.x, 2) + 
+                                Math.pow(bullet.y - enemy.y, 2)
+                            );
+                            
+                            if (dist < 20) {
+                                enemy.health -= bullet.damage;
+                                
+                                if (enemy.health <= 0) {
+                                    this.enemies.splice(j, 1);
+                                    this.player.kills++;
+                                    this.score += 100;
+                                    this.player.money += 300;
+                                    
+                                    if (this.enemies.length === 0) {
+                                        this.nextRound();
+                                    }
+                                }
+                                
+                                this.bullets.splice(i, 1);
+                                break;
+                            }
+                        }
+                    }
+                }
+                
+                // AI врагов
+                const now = Date.now();
+                for (let i = 0; i < this.enemies.length; i++) {
+                    const enemy = this.enemies[i];
+                    
+                    // Движение к игроку
+                    const dx = this.player.x - enemy.x;
+                    const dy = this.player.y - enemy.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    
+                    if (dist > 50 && dist < 400) {
+                        const speed = 1;
+                        enemy.x += (dx / dist) * speed;
+                        enemy.y += (dy / dist) * speed;
+                    }
+                    
+                    // Стрельба
+                    if (dist < 200 && now % 2000 < 50) {
+                        const angle = Math.atan2(dy, dx);
+                        this.bullets.push({
+                            x: enemy.x,
+                            y: enemy.y,
+                            vx: Math.cos(angle) * 8,
+                            vy: Math.sin(angle) * 8,
+                            damage: enemy.type === 'shotgun' ? 40 : 25,
+                            owner: 'enemy'
+                        });
+                    }
+                    
+                    // Проверка столкновения с игроком
+                    if (dist < 25) {
+                        this.player.health -= 5;
+                        if (this.player.health <= 0) {
+                            this.gameOver();
+                        }
+                    }
+                }
+                
+                this.updateHUD();
+            }
+            
+            checkCollision(x, y, radius) {
+                for (const wall of this.walls) {
+                    const closestX = Math.max(wall.x, Math.min(x, wall.x + wall.width));
+                    const closestY = Math.max(wall.y, Math.min(y, wall.y + wall.height));
+                    
+                    const distX = x - closestX;
+                    const distY = y - closestY;
+                    const distance = Math.sqrt(distX * distX + distY * distY);
+                    
+                    if (distance < radius) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            
+            shoot() {
+                if (!this.player || this.player.reloading) return;
+                
+                const weapon = this.weapons[this.currentWeapon];
+                
+                if (weapon.type !== 'melee' && this.player.ammo <= 0) {
+                    this.reload();
+                    return;
+                }
+                
+                if (weapon.type !== 'melee') {
+                    this.player.ammo--;
+                }
+                
+                // Направление стрельбы
+                let targetX, targetY;
+                
+                if (this.isMobile) {
+                    // На мобильных стреляем вперед от игрока
+                    targetX = this.player.x + 100;
+                    targetY = this.player.y;
+                } else {
+                    // На ПК стреляем в курсор
+                    targetX = this.mouse.x;
+                    targetY = this.mouse.y;
+                }
+                
+                const angle = Math.atan2(
+                    targetY - this.player.y,
+                    targetX - this.player.x
+                );
+                
+                this.bullets.push({
+                    x: this.player.x,
+                    y: this.player.y,
+                    vx: Math.cos(angle) * 15,
+                    vy: Math.sin(angle) * 15,
+                    damage: weapon.damage,
+                    owner: 'player'
+                });
+                
+                this.updateHUD();
+            }
+            
+            reload() {
+                if (this.player.reloading) return;
+                
+                const weapon = this.weapons[this.currentWeapon];
+                if (weapon.type === 'melee' || this.player.maxAmmo <= 0) return;
+                
+                this.player.reloading = true;
+                
+                setTimeout(() => {
+                    if (!this.player) return;
+                    
+                    const needed = weapon.ammo - this.player.ammo;
+                    const available = Math.min(needed, this.player.maxAmmo);
+                    
+                    this.player.ammo += available;
+                    this.player.maxAmmo -= available;
+                    this.player.reloading = false;
+                    
+                    this.updateHUD();
+                }, 2000);
+            }
+            
+            switchWeapon(index) {
+                if (index < 0 || index >= this.weapons.length) return;
+                
+                this.currentWeapon = index;
+                const weapon = this.weapons[index];
+                
+                if (this.player) {
+                    this.player.ammo = weapon.ammo;
+                    this.player.maxAmmo = weapon.maxAmmo;
+                    this.updateHUD();
+                }
+            }
+            
+            updateHUD() {
+                if (!this.player) return;
+                
+                document.getElementById('healthBar').style.width = this.player.health + '%';
+                document.getElementById('armorBar').style.width = this.player.armor + '%';
+                
+                const weapon = this.weapons[this.currentWeapon];
+                document.getElementById('ammoDisplay').textContent = 
+                    weapon.type === 'melee' ? '-' : `${this.player.ammo}/${this.player.maxAmmo}`;
+                document.getElementById('weaponDisplay').textContent = weapon.name;
+                document.getElementById('scoreDisplay').textContent = `Счет: ${this.score}`;
+                document.getElementById('roundDisplay').textContent = `Раунд ${this.round}`;
+                document.getElementById('moneyDisplay').textContent = `$${this.player.money}`;
+            }
+            
+            draw() {
+                this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                // Фон
+                const gradient = this.ctx.createLinearGradient(0, 0, 0, this.canvas.height);
+                gradient.addColorStop(0, '#1a1a2e');
+                gradient.addColorStop(1, '#16213e');
+                this.ctx.fillStyle = gradient;
+                this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+                
+                // Стены
+                this.ctx.fillStyle = '#654321';
+                for (const wall of this.walls) {
+                    this.ctx.fillRect(wall.x, wall.y, wall.width, wall.height);
+                }
+                
+                // Враги
+                for (const enemy of this.enemies) {
+                    this.ctx.fillStyle = enemy.type === 'shotgun' ? '#8B0000' : '#B22222';
+                    this.ctx.beginPath();
+                    this.ctx.arc(enemy.x, enemy.y, 15, 0, Math.PI * 2);
+                    this.ctx.fill();
+                    
+                    // Здоровье
+                    this.ctx.fillStyle = '#ff0000';
+                    this.ctx.fillRect(enemy.x - 15, enemy.y - 25, 30, 4);
+                    this.ctx.fillStyle = '#00ff00';
+                    this.ctx.fillRect(enemy.x - 15, enemy.y - 25, 30 * (enemy.health / 100), 4);
+                }
+                
+                // Пули
+                for (const bullet of this.bullets) {
+                    this.ctx.fillStyle = bullet.owner === 'player' ? '#FFD700' : '#FF4500';
+                    this.ctx.beginPath();
+                    this.ctx.arc(bullet.x, bullet.y, 3, 0, Math.PI * 2);
+                    this.ctx.fill();
+                }
+                
+                // Игрок
+                if (this.player) {
+                    this.ctx.fillStyle = '#32CD32';
+                    this.ctx.beginPath();
+                    this.ctx.arc(this.player.x, this.player.y, 12, 0, Math.PI * 2);
+                    this.ctx.fill();
+                    
+                    // Оружие
+                    const weapon = this.weapons[this.currentWeapon];
+                    this.ctx.fillStyle = weapon.color;
+                    this.ctx.fillRect(this.player.x + 5, this.player.y - 1, 20, 2);
+                }
+            }
+            
+            gameLoop(currentTime) {
+                const deltaTime = Math.min((currentTime - this.lastTime) / 1000, 0.1);
+                this.lastTime = currentTime;
+                
+                if (this.gameState === 'playing') {
+                    this.update();
+                    this.draw();
+                }
+                
+                this.gameLoopId = requestAnimationFrame((t) => this.gameLoop(t));
+            }
+            
+            togglePause() {
+                if (this.gameState === 'playing') {
+                    this.pauseGame();
+                } else if (this.gameState === 'paused') {
+                    this.resumeGame();
+                }
+            }
+            
+            pauseGame() {
+                this.gameState = 'paused';
+                document.getElementById('pauseMenu').style.display = 'flex';
+            }
+            
+            resumeGame() {
+                this.gameState = 'playing';
+                document.getElementById('pauseMenu').style.display = 'none';
+                this.lastTime = performance.now();
+            }
+            
+            nextRound() {
+                this.round++;
+                this.player.money += 3250;
+                this.spawnEnemies(3 + this.round);
+                this.updateHUD();
+            }
+            
+            gameOver() {
+                this.gameState = 'gameover';
+                
+                const stats = document.getElementById('gameStats');
+                stats.innerHTML = `
+                    <div style="color: white; font-size: 1.2rem; margin: 20px 0; text-align: center;">
+                        <div>Убийств: ${this.player.kills}</div>
+                        <div>Смертей: ${this.player.deaths}</div>
+                        <div>Счет: ${this.score}</div>
+                        <div>Деньги: $${this.player.money}</div>
+                        <div>Раунд: ${this.round}</div>
+                    </div>
+                `;
+                
+                document.getElementById('gameOverMenu').style.display = 'flex';
+            }
+            
+            showBuyMenu() {
+                alert('Меню покупки будет добавлено позже');
+            }
+            
+            restartGame() {
+                this.quitToMenu();
+                setTimeout(() => this.startGame(), 100);
+            }
+            
+            quitToMenu() {
+                this.gameState = 'menu';
+                document.getElementById('pauseMenu').style.display = 'none';
+                document.getElementById('gameOverMenu').style.display = 'none';
+                document.getElementById('mainMenu').style.display = 'flex';
+                
+                if (this.gameLoopId) {
+                    cancelAnimationFrame(this.gameLoopId);
+                    this.gameLoopId = null;
+                }
+            }
+        }
+        
+        // Запуск игры
+        const game = new Game();
+    </script>
+</body>
+</html>
